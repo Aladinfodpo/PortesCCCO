@@ -13,7 +13,7 @@ void main() async{
 }
 
 var routePages = {
-      '/' : (BuildContext context) => MyHomePage(title: 'Coratech Imbric'),
+      '/' : (BuildContext context) => MyHomePage(title: 'PortesCCCO'),
       SettingsPage.routeName: (BuildContext context) => SettingsPage(),
     };
 
@@ -25,7 +25,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Coratech Imbric',
+      title: 'PortesCCCO',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),

@@ -1,4 +1,4 @@
-package com.coratech.corimbric
+package com.example.portesccco
 
 import io.flutter.embedding.android.FlutterActivity
 
