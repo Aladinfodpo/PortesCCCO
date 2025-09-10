@@ -5,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class User {
   double largeur = 2.4;
-  double longueur = 100;
+  double longueur = 2.4;
+  double ratioEC = 0.02; // Efficiency Chute 0 full area, 1 max chute compactness
   bool isMeter = true;
   bool deepFit = true;
 
@@ -19,7 +20,8 @@ class User {
   
   void loadFromData(SharedPreferences pref){
     largeur =  pref.getDouble("largeur") ?? 2.4;
-    longueur = pref.getDouble("longueur") ?? 100;
+    longueur = pref.getDouble("longueur") ?? 2.4;
+    ratioEC = pref.getDouble("ratioEC") ?? 0.02;
     isMeter =  pref.getBool("isMeter") ?? true;
     deepFit =  pref.getBool("deepFit") ?? true;
   }
@@ -30,6 +32,7 @@ class User {
     longueur = isMeter ? longueur : longueur / 39.37;
     pref.setDouble("largeur", largeur);
     pref.setDouble("longueur", longueur);
+    pref.setDouble("ratioEC", ratioEC);
     pref.setBool("isMeter", isMeter);
     pref.setBool("deepFit", deepFit);
   }

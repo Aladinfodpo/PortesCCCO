@@ -89,6 +89,32 @@ class Box{
 
     Box(this.x, this.y, this.dx, this.dy);
 
+    double getArea(){
+      return dx*dy;
+    }
+
+    double getLengthContact(Box other){
+      double axMin = x;
+      double ayMin = y;
+      double axMax = x + dx;
+      double ayMax = y + dy;
+
+      double bxMin = other.x;
+      double byMin = other.y;
+      double bxMax = other.x + other.dx;
+      double byMax = other.y + other.dy;
+
+      if (axMax == bxMin || bxMax == axMin){
+        return max(0, min(ayMax, byMax) - max(ayMin, byMin));
+      }
+
+      if (ayMax == byMin || byMax == ayMin){
+        return max(0, min(axMax, bxMax) - max(axMin, bxMin));
+      }
+
+      return 0;
+    }
+
     bool hasRoomFor(double inDx, double inDy){
       return dx + eps >= inDx && dy + eps >= inDy;
     }
@@ -106,19 +132,81 @@ class Box{
     }
 
     void draw(Canvas canvas, double scale){
-      canvas.drawRect(Rect.fromLTWH(x*zoom, y*zoom, dx*zoom, dy*zoom), Paint());
+      Paint redPainter = Paint();
+      redPainter.style = PaintingStyle.stroke;
+      redPainter.color = Colors.red;
+      redPainter.strokeWidth = 3.0;
+      canvas.drawRect(Rect.fromLTWH(x*zoom, y*zoom, dx*zoom, dy*zoom), redPainter);
     }
+}
+
+class Chutes{
+  List<Box> boxesVides = [];
+  double area = 0.0;
+  double perimetre = 0.0;
+
+  Chutes();
+
+  void addBox(Box inBox){
+    area += inBox.getArea();
+
+    double inPerimeter = 2*inBox.dx + 2*inBox.dy;
+
+    for(Box box in boxesVides){
+      inPerimeter -= box.getLengthContact(inBox);
+    }
+
+    perimetre += inPerimeter;
+
+    boxesVides.add(inBox);
+  }
+
+  void removeBox(int index){
+    final inBox = boxesVides.removeAt(index);
+
+    area -= inBox.getArea();
+
+    double inPerimeter = 2*inBox.dx + 2*inBox.dy;
+
+    for(Box box in boxesVides){
+      inPerimeter -= box.getLengthContact(inBox);
+    }
+
+    perimetre -= inPerimeter;
+  }
+
+  int getIndexBoxThat(bool Function(Box) inPredicat){
+    return boxesVides.indexWhere(inPredicat);
+  }
+
+  Box getBox(int index){
+    return boxesVides[index];
+  }
+
+  double getCompactness(){
+    return perimetre != 0 ? 4*pi*area/perimetre/perimetre : 0;
+  }
+
 }
 
 class Camion{
     double dx, dy;
     double longueur = 0;
+    int nbTile = 0;
     List<Box> boxes = [];
-    List<Box> boxesVides = [];
+    List<Chutes> chutes = [Chutes()];
     List<Piece> pieces = [];
 
     double getOut(double dim) { return User().isMeter ? dim : dim * 39.37; }
     String getOutString(double dim, {int precision = 2}) { return "${getOut(dim).toStringAsFixed(precision)} ${User().isMeter ? "m" : "\""}"; }
+
+    double getScore(){
+      var score = 10.0*nbTile;
+      for(var chute in chutes){
+        score += chute.area/(dx*dy) + User().ratioEC * chute.getCompactness();
+      }
+      return score;
+    }
 
     Camion({this.dx = 0, this.dy = 0}){
       dx = (dx == 0) ? User().largeur : dx;
@@ -176,6 +264,7 @@ class Camion{
         canvas.drawRect(Rect.fromLTWH(0, 0, dx*zoom, longueur*zoom), redPainter);
 
         for (var p in pieces){ p.draw(canvas, scale); }
+        //for (var b in boxes){ b.draw(canvas, scale); }
 
         final textPainter = TextPainter(
           text: TextSpan(
@@ -218,11 +307,14 @@ class Imbric{
       while(inPieces.isNotEmpty){
 
           //Si il n'y a plus de place
-          if(c.boxes.isEmpty){ return false; }
+          if(c.boxes.isEmpty){ /*return false;*/ 
+            c.nbTile += 1;
+            c.chutes.add(Chutes());
+            c.boxes.add(Box(0, c.nbTile*c.dy, c.dx, c.dy));
+          }
 
           final index = inPieces.indexWhere((Piece p){return c.boxes[0].isFitting(p);});
           
-
           if(index >= 0){
               final itPiece = inPieces[index];
 
@@ -242,12 +334,12 @@ class Imbric{
                   final newBox = Box(c.boxes[0].x + itPiece.dx, c.boxes[0].y, ddx, itPiece.dy);
 
                   //On cherche si il existe une box vide en dessous
-                  final indexE = c.boxesVides.indexWhere((Box b){return (newBox.x - b.x).abs() <= eps && (newBox.dx - b.dx).abs() <= eps && (newBox.y - (b.y + b.dy)).abs() <= eps; });
+                  final indexE = c.chutes[c.nbTile].getIndexBoxThat((Box b){return (newBox.x - b.x).abs() <= eps && (newBox.dx - b.dx).abs() <= eps && (newBox.y - (b.y + b.dy)).abs() <= eps; });
                   if (indexE >= 0) {
-                      final itBox = c.boxesVides[indexE];
+                      final itBox = c.chutes[c.nbTile].getBox(indexE);
                       newBox.y = itBox.y;
                       newBox.dy += itBox.dy;
-                      c.boxesVides.removeAt(indexE);
+                      c.chutes[c.nbTile].removeBox(indexE);
                   }
 
                   c.boxes.insert(1, newBox);
@@ -257,23 +349,28 @@ class Imbric{
               inPieces.removeAt(index);
           }
           else{
-              c.boxesVides.add(c.boxes[0]);
+              c.chutes[c.nbTile].addBox(c.boxes[0]);
           }
-
+          c.chutes[c.nbTile].addBox(c.boxes[0]);
           c.boxes.removeAt(0);
       }
 
+      // Transform last space to chutes
+      for(Box box in c.boxes){
+        c.chutes[c.nbTile].addBox(box);
+      }
+    
       return true;
     }
 
     static bool bestFit(Camion c, List<Piece> inPieces){
       Camion bestC = Camion(dx: c.dx, dy: c.dy);
-      bestC.longueur = double.infinity;
+      bestC.nbTile = 10000;
       bool res = false;
  
       for (int iPiece = -1; iPiece <= inPieces.length && (iPiece < 0 || User().deepFit); iPiece++) {
           Camion c2 = Camion(dx: c.dx, dy: c.dy);
-          if (Imbric.fit(c2, inPieces.map((Piece p) => p.clone()).toList(), forceTransposePieceI: iPiece) && c2.longueur < bestC.longueur){ 
+          if (Imbric.fit(c2, inPieces.map((Piece p) => p.clone()).toList(), forceTransposePieceI: iPiece) && c2.getScore() < bestC.getScore()){ 
             bestC = c2; 
             res = true;
           }
@@ -281,8 +378,9 @@ class Imbric{
 
       c.pieces = bestC.pieces;
       c.longueur = bestC.longueur;
-      c.boxesVides = bestC.boxesVides;
+      c.chutes = bestC.chutes;
       c.boxes = bestC.boxes;
+      c.nbTile = bestC.nbTile;
 
       return res;
     }
