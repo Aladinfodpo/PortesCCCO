@@ -8,7 +8,6 @@ class User {
   double longueur = 2.4;
   double ratioEC = 0.02; // Efficiency Chute 0 full area, 1 max chute compactness
   bool isMeter = true;
-  bool deepFit = true;
 
   static final User _singleton = User._internal();
   
@@ -19,11 +18,10 @@ class User {
   User._internal();
   
   void loadFromData(SharedPreferences pref){
-    largeur =  pref.getDouble("largeur") ?? 2.4;
-    longueur = pref.getDouble("longueur") ?? 2.4;
+    largeur =  pref.getDouble("largeur") ?? 1.2192;
+    longueur = pref.getDouble("longueur") ?? 2.4384;
     ratioEC = pref.getDouble("ratioEC") ?? 0.02;
-    isMeter =  pref.getBool("isMeter") ?? true;
-    deepFit =  pref.getBool("deepFit") ?? true;
+    isMeter =  pref.getBool("isMeter") ?? false;
   }
 
   Future<void> save() async {
@@ -34,7 +32,6 @@ class User {
     pref.setDouble("longueur", longueur);
     pref.setDouble("ratioEC", ratioEC);
     pref.setBool("isMeter", isMeter);
-    pref.setBool("deepFit", deepFit);
   }
 }
 
@@ -51,7 +48,6 @@ class _SettingsPageState extends State<SettingsPage> {
   final largeurController = TextEditingController(text: (User().isMeter ? User().largeur : User().largeur * 39.37).toString());
   final longueurController = TextEditingController(text: (User().isMeter ? User().longueur : User().longueur * 39.37).toString());
   bool isMeter = User().isMeter;
-  bool deepFit = User().deepFit;
 
   bool isSaving = false;
   _SettingsPageState();
@@ -118,13 +114,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   Text(["m", "\""][isMeter ? 0 : 1])
                 ]
               ),
-              Row(
-                children: <Widget>[
-                  SizedBox(width: 100, child:
-                  const Text("Brute force :")),
-                  Checkbox(value: deepFit, onChanged: (value){setState((){deepFit = value!;});})
-                ]
-              ),
               SizedBox(height: 20),
               Padding(
                 padding: EdgeInsets.only(left: 60.0, right: 60.0,),
@@ -136,7 +125,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       User().largeur = double.parse(largeurController.text);
                       User().longueur = double.parse(longueurController.text);
                       User().isMeter = isMeter;
-                      User().deepFit = deepFit;
                       setState(() { isSaving = true; }); 
                       await User().save();
                       setState(() { isSaving = false; }); 

@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,7 +30,7 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'PortesCCCO',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color.fromARGB(255, 214, 214, 214)),
       ),
       routes: routePages,
     );
@@ -44,29 +47,48 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  List<Piece> pieces = [Piece(1, 1, true, 1, isMeter: User().isMeter, others: 1)];
-  Camion camion = Camion();
+  List<Piece> pieces = [Piece(User().isMeter ? 1.0 : 40, User().isMeter ? 1.0 : 40, false, 10, isMeter: User().isMeter, number: 1)];
+  Camion? camion;
   double _currentScale = 1.0;
+  bool computing = false;
+  double progressDeep = 0;
 
   static int currentId = 1;
   bool fullscreen = false;
 
   final TransformationController _controller = TransformationController();
 
-  void calculate(){
-    camion = Camion();
-    List<Piece> palettes = [];
+  void calculate() async{
+    List<Piece> palettes = pieces.map((p) => p.clone(true)).toList();
+    Imbric.sortPieces(palettes);
+    Camion? c = await Imbric.bestFit(FitParameters(Camion(), palettes));
+    setState(() {
+      camion = c;
+    });
+  }
 
-    for (var piece in pieces){
-      for(var i = 0; i < piece.others; i++){
-        palettes.add(Piece(piece.dx, piece.dy, piece.isTransposable, piece.id, isMeter: piece.isMeter, others: piece.others));
+  Future<void> doSomething() async {
+    computing = true;
+
+    List<Piece> palettes = pieces.map((p) => p.clone(true)).toList();
+    Imbric.sortPieces(palettes);
+    setState(() {camion = null;});
+
+    final nbIt = 10 * palettes.fold(0, (res, p) => res + p.number);
+
+    for (int i = 0; i <= nbIt; i++) {
+      if(!computing){
+        return;
       }
+      Camion? c = await compute<FitParameters, Camion?>(Imbric.bestFit, FitParameters(Camion(), palettes, camion?.getScore() ?? double.infinity));
+      setState(() {
+        progressDeep = i.toDouble() / max(1,nbIt);
+        if(c != null){ camion = c; }
+
+        if(camion == null){ computing = false;}
+      });
     }
-    if(!Imbric.bestFit(camion, palettes) || camion.longueur == 0){
-      _controller.value = Matrix4.identity()
-    ..translate(100.0, 20.0)
-    ..scale(1.0);
-    }
+  computing = false;
   }
 
   @override
@@ -74,9 +96,7 @@ class _MyHomePageState extends State<MyHomePage> {
     super.initState();
 
     calculate();
-    _controller.value = Matrix4.identity()
-    ..translate(100.0, 20.0)
-    ..scale(_currentScale);
+    _controller.value = Matrix4.identity();
 
     _controller.addListener(() {
       final scale = _controller.value.getMaxScaleOnAxis();
@@ -91,19 +111,14 @@ class _MyHomePageState extends State<MyHomePage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
+        title: GestureDetector(child : Text(widget.title), onTap: (){ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: Duration(seconds: 2),
+                content: Text("version 1.0"),
+              ));},),
       ),
       body: Center( child: 
         OrientationBuilder(
           builder: (context, orientation) {
-            return Flex( 
-            direction: orientation == Orientation.portrait ? Axis.vertical : Axis.horizontal,
-            children: [ Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                SizedBox(height: fullscreen ? 0 : 270,
-                width: fullscreen ? 0 : null,
-                child: Card(
+            final card = Card(
                       child: 
                       Padding(
                         padding: EdgeInsets.all(0.0),
@@ -118,9 +133,9 @@ class _MyHomePageState extends State<MyHomePage> {
                               DataColumn(label: Center(child: Text('    '))),
                               DataColumn(label: Center(child: Text('Nb'))),
                               DataColumn(label: Center(child: Text('Id'))),
-                              DataColumn(label: Center(child: Text('Tournable'))),
+                              //DataColumn(label: Center(child: Text('Tournable'))),
                               DataColumn(label: Center(child: IconButton(onPressed: (){setState(() {
-                                pieces.add(Piece(1, 1, true, ++currentId, isMeter: User().isMeter, others: 1));
+                                pieces.add(Piece(User().isMeter ? 1.0 : 40, User().isMeter ? 1.0 : 40, false, ++currentId, isMeter: User().isMeter, number: 1));
                               });}, icon: Icon(Icons.add)))),
                             ],
                             rows: List.generate(pieces.length, (index) => DataRow(
@@ -130,11 +145,11 @@ class _MyHomePageState extends State<MyHomePage> {
                                 DataCell(Center(child: DropdownButton<String>(items: ["m", "\""].map<DropdownMenuItem<String>>((String value) {
                                   return DropdownMenuItem<String>(value: value, child: Text(value));
                                 }).toList(), value: ["m", "\""][pieces[index].isMeter ? 0 : 1], onChanged: (String? value){setState((){pieces[index].isMeter = value! == "m";});}))),
-                                DataCell(Center(child: TextFormField(initialValue: pieces[index].others.toString(), onChanged: (value) => pieces[index].others = int.tryParse(value) ?? 1, textAlign: TextAlign.center,))),
+                                DataCell(Center(child: TextFormField(initialValue: pieces[index].number.toString(), onChanged: (value) => pieces[index].number = int.tryParse(value) ?? 1, textAlign: TextAlign.center,))),
                                 DataCell(Center(child: Text(pieces[index].id.toString()))),
-                                DataCell(Center(child: Checkbox(value: pieces[index].isTransposable, onChanged:(value) => setState(() {
-                                  pieces[index].isTransposable = value!;
-                                }),))),
+                                //DataCell(Center(child: Checkbox(value: pieces[index].isTransposable, onChanged:(value) => setState(() {
+                                //  pieces[index].isTransposable = value!;
+                                //}),))),
                                 DataCell(Center(child: IconButton(icon: Icon(Icons.delete), onPressed:() => setState(() {
                                   pieces.removeAt(index);
                                 }),))),
@@ -144,8 +159,14 @@ class _MyHomePageState extends State<MyHomePage> {
                           )
                         )
                       )
-                  )
-                ),
+                  );
+            return Flex( 
+            direction: orientation == Orientation.portrait ? Axis.vertical : Axis.horizontal,
+            children: [ Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[fullscreen ? SizedBox() : (orientation == Orientation.portrait ? SizedBox(height: 270,
+                width: null,
+                child: card) : Expanded(child: SizedBox( width: null, child: card)))
                 ],
                 ),
                 Expanded(child:
@@ -163,21 +184,32 @@ class _MyHomePageState extends State<MyHomePage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         spacing: 20,
                         children: [
-                          Text(camion.longueur == double.infinity ? "" : "Efficacité: ${camion.calculEfficiency().toStringAsFixed(0)}%"),
-                          Text(camion.longueur == double.infinity ? "" : "Longueur: ${camion.getOutString(camion.longueur, precision: 1)}"),
+                          Row(
+                          children: [
+                          Text("Efficacité:"),
+                          Text(" ${(camion?.calculEfficiency(false) ?? 0).toStringAsFixed(0)}%", style: TextStyle(color: const Color.fromARGB(255, 75, 55, 148)),),
+                          Text(" (${(camion?.calculEfficiency(true) ?? 0).toStringAsFixed(0)}%)", style: TextStyle(color: Colors.red),),]),
+                          Text("Nb de tile: ${camion == null ? 0 : camion!.nbTile + 1 }"),
                         ]),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           spacing: 20,
                           children: [
                           ElevatedButton(
-                            onPressed: (){setState(() {
-                            calculate();
-                          });}, child: const Text("Calculer")),
+                            onPressed: (){
+                            //calculate();
+                            if(computing){
+                              setState(() {
+                                computing = false;
+                              });
+                            }else{
+                            doSomething();
+                            }
+                          }, child: computing ? Row(children: [const Text("Stop"), SizedBox(width: 20), SizedBox(width: 20, height: 20,child: CircularProgressIndicator(value: progressDeep,))],) : const Text( "Calculer")),
                           IconButton(onPressed: (){setState(() {
                             fullscreen = !fullscreen;
                           });}, icon: Icon(Icons.fullscreen)),
-                          IconButton(onPressed: (){Navigator.pushNamed(context, SettingsPage.routeName, ).then((res) {if(res != null && res as bool) {setState(calculate);}});}, icon: Icon(Icons.settings)),
+                          IconButton(onPressed: (){Navigator.pushNamed(context, SettingsPage.routeName, ).then((res) {if(res != null && res as bool) {calculate();}});}, icon: Icon(Icons.settings)),
                         ],
                       ),
                       ])
@@ -188,17 +220,18 @@ class _MyHomePageState extends State<MyHomePage> {
                 Padding(
                   padding: EdgeInsets.all(4.0),
                   child:
+                  (camion == null ? (computing ? Column(children: [SizedBox(width: 100, height: 100, child: CircularProgressIndicator())]) : Text("Impossible de tout faire rentrer !")) :
                   InteractiveViewer(
                     transformationController: _controller,
-                    boundaryMargin: EdgeInsets.only(left: 20 + camion.dx*50, right: 50, top: 25, bottom: camion.longueur == double.infinity ? 0 : camion.longueur * 100),
+                    boundaryMargin: EdgeInsets.only(left: 200, right: 200, top: 100, bottom: camion!.nbTile*camion!.dy * 100),
                     minScale: 0.01,
-                    maxScale: 5.0,
+                    maxScale: 50.0,
                     child: 
                     CustomPaint(
                         size: Size.infinite,
-                        painter: MyPainter(camion, _currentScale),
+                        painter: MyPainter(camion!, _currentScale),
                     )
-                  )
+                  ))
                 )
                 ),
                 ])
@@ -219,7 +252,7 @@ class MyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    camion.draw(canvas, scale);
+    camion.draw(canvas, scale, size);
   }
 
   @override
